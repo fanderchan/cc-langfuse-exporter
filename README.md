@@ -62,6 +62,18 @@ python3 scripts/replay-claude-session.py \
   --transcript-path "C:\Users\you\.claude\projects\D--repo\abc123.jsonl"
 ```
 
+To scan the 10 most recently updated Claude sessions and replay only the ones with missing turns:
+
+```bash
+python3 scripts/replay-recent-claude-sessions.py --limit 10
+```
+
+Use `--dry-run` if you only want to inspect replay candidates without triggering uploads.
+
+On Windows, you can also double-click `replay-recent-10-claude-sessions.bat` from the repo root. It runs the same scan-and-replay flow for the latest 10 sessions and keeps the console open so you can review the summary.
+
+The recent-session scan reads each transcript and compares its complete turn count to the persisted `turn_count` in `~/.claude/state/langfuse_state.json`. It is safe to rerun, but it still inherits the hook's at-least-once delivery semantics: if Langfuse accepted data but the local state file was not updated, a later replay can create duplicates.
+
 ## Files Installed Into `~/.claude`
 
 - `~/.claude/hooks/langfuse_hook.py`
