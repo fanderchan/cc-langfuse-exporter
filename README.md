@@ -42,7 +42,7 @@ Notes:
 
 - The exporter is designed to avoid breaking Claude Code workflows. Hook failures are logged to `~/.claude/state/langfuse_hook.log` and the process exits successfully instead of blocking Claude Code.
 - Replay exists because stop hooks are not guaranteed to fire for every session end on every machine.
-- Incremental state lives in `~/.claude/state/langfuse_state.json`. If you delete it, replaying old transcripts can create duplicate traces in Langfuse.
+- Incremental state lives in `~/.claude/state/langfuse_state.json`. Replay now uses deterministic OTEL IDs per Claude turn, so retrying or force-replaying the same transcript updates the same Langfuse observations instead of creating duplicate ones.
 - The hook advances local replay state only after `langfuse.flush()` succeeds. This prefers at-least-once delivery over silent data loss if the network or Langfuse endpoint is unstable.
 - Timestamp-preserving uploads currently rely on private Langfuse SDK internals. Keep `langfuse>=3.14,<4` pinned unless you have re-verified compatibility.
 
@@ -70,9 +70,17 @@ python3 scripts/replay-recent-claude-sessions.py --limit 10
 
 Use `--dry-run` if you only want to inspect replay candidates without triggering uploads.
 
+Use `--force` if you want to re-upload every scanned session even when the local state file says they are already complete:
+
+```bash
+python3 scripts/replay-recent-claude-sessions.py --limit 10 --force
+```
+
+The single-session replay command also accepts `--force`.
+
 On Windows, you can also double-click `replay-recent-10-claude-sessions.bat` from the repo root. It runs the same scan-and-replay flow for the latest 10 sessions and keeps the console open so you can review the summary.
 
-The recent-session scan reads each transcript and compares its complete turn count to the persisted `turn_count` in `~/.claude/state/langfuse_state.json`. It is safe to rerun, but it still inherits the hook's at-least-once delivery semantics: if Langfuse accepted data but the local state file was not updated, a later replay can create duplicates.
+The recent-session scan reads each transcript and compares its complete turn count to the persisted `turn_count` in `~/.claude/state/langfuse_state.json`. It is safe to rerun. If Langfuse accepted data but the local state file was not updated, a later replay or `--force` run reuses the same deterministic turn IDs to refresh those observations.
 
 ## Files Installed Into `~/.claude`
 

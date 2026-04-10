@@ -3,11 +3,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cc_langfuse_exporter.claude_hook import (
+    SessionState,
     aggregate_usage,
     build_transcript_metadata,
     build_turns,
+    extract_force_replay,
     extract_text,
+    finalize_replay_state,
     parse_timestamp,
+    prepare_replay_start,
     truncate_text,
 )
 
@@ -193,6 +197,57 @@ class ClaudeHookTests(unittest.TestCase):
 
         self.assertEqual(len(build_turns(full_messages)), 1)
         self.assertEqual(len(build_turns(mid_turn_slice)), 0)
+
+    def test_extract_force_replay_accepts_bool_and_string_flags(self):
+        self.assertTrue(extract_force_replay({"force": True}))
+        self.assertTrue(extract_force_replay({"replay": {"force": "yes"}}))
+        self.assertFalse(extract_force_replay({"force": "false"}))
+
+    def test_prepare_replay_start_clamps_incremental_state_only_when_not_forced(self):
+        incremental_state = SessionState(turn_count=5)
+        force_state = SessionState(turn_count=5)
+
+        self.assertEqual(
+            prepare_replay_start(
+                incremental_state,
+                total_turns=3,
+                session_id="session-1",
+                force=False,
+            ),
+            3,
+        )
+        self.assertEqual(incremental_state.turn_count, 3)
+
+        self.assertEqual(
+            prepare_replay_start(
+                force_state,
+                total_turns=3,
+                session_id="session-1",
+                force=True,
+            ),
+            0,
+        )
+        self.assertEqual(force_state.turn_count, 5)
+
+    def test_finalize_replay_state_keeps_existing_turn_count_on_partial_force_replay(self):
+        state = SessionState(turn_count=4)
+        finalize_replay_state(
+            state,
+            total_turns=6,
+            replay_start_turn=0,
+            emitted=3,
+            force=True,
+        )
+        self.assertEqual(state.turn_count, 4)
+
+        finalize_replay_state(
+            state,
+            total_turns=6,
+            replay_start_turn=0,
+            emitted=6,
+            force=True,
+        )
+        self.assertEqual(state.turn_count, 6)
 
 
 if __name__ == "__main__":

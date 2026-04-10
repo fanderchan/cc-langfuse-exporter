@@ -3,9 +3,10 @@ import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 from cc_langfuse_exporter.claude_hook import state_key
-from cc_langfuse_exporter.replay import inspect_transcript, scan_recent_sessions
+from cc_langfuse_exporter.replay import inspect_transcript, replay_session, scan_recent_sessions
 
 
 def write_jsonl(path: Path, rows: list[dict]) -> None:
@@ -90,6 +91,37 @@ class ReplayTests(unittest.TestCase):
             self.assertEqual([candidate.session_id for candidate in candidates], ["newest", "newer"])
             self.assertEqual(candidates[0].missing_turn_count, 1)
             self.assertEqual(candidates[1].missing_turn_count, 0)
+
+    @patch("cc_langfuse_exporter.replay.subprocess.run")
+    def test_replay_session_passes_force_flag_to_hook_payload(self, mock_run: Mock):
+        mock_run.return_value.returncode = 0
+
+        with TemporaryDirectory() as tmpdir:
+            claude_dir = Path(tmpdir) / ".claude"
+            transcript = claude_dir / "projects" / "repo" / "session-1.jsonl"
+            settings_path = claude_dir / "settings.json"
+            hook_path = claude_dir / "hooks" / "langfuse_hook.py"
+            python_path = claude_dir / "hooks" / "venv" / "Scripts" / "python.exe"
+
+            write_jsonl(transcript, build_turn_rows())
+            settings_path.parent.mkdir(parents=True, exist_ok=True)
+            settings_path.write_text("{}", encoding="utf-8")
+            hook_path.parent.mkdir(parents=True, exist_ok=True)
+            hook_path.write_text("# hook", encoding="utf-8")
+            python_path.parent.mkdir(parents=True, exist_ok=True)
+            python_path.write_text("", encoding="utf-8")
+
+            exit_code = replay_session(
+                transcript_path=transcript,
+                claude_dir=claude_dir,
+                force=True,
+            )
+
+            self.assertEqual(exit_code, 0)
+            payload = json.loads(mock_run.call_args.kwargs["input"])
+            self.assertEqual(payload["session_id"], "session-1")
+            self.assertEqual(payload["transcript_path"], str(transcript.resolve()))
+            self.assertTrue(payload["force"])
 
 
 if __name__ == "__main__":

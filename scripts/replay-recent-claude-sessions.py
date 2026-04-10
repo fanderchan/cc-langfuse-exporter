@@ -38,14 +38,19 @@ def parse_args() -> argparse.Namespace:
         help="Show which sessions need replay without triggering it.",
     )
     parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Ignore persisted state and force replay all scanned sessions.",
+    )
+    parser.add_argument(
         "--claude-dir",
         help="Override the Claude home directory. Defaults to ~/.claude.",
     )
     return parser.parse_args()
 
 
-def format_candidate(candidate) -> str:
-    status = "REPLAY" if candidate.needs_replay else "OK"
+def format_candidate(candidate, *, force: bool = False) -> str:
+    status = "FORCE" if force else ("REPLAY" if candidate.needs_replay else "OK")
     updated_at = candidate.modified_at.strftime("%Y-%m-%d %H:%M:%S")
     return (
         f"[{status}] session={candidate.session_id} "
@@ -63,6 +68,7 @@ def main() -> int:
         if args.claude_dir
         else default_claude_dir().resolve()
     )
+    state_path = claude_dir / "state" / "langfuse_state.json"
 
     try:
         candidates = scan_recent_sessions(claude_dir=claude_dir, limit=args.limit)
@@ -75,10 +81,12 @@ def main() -> int:
         return 0
 
     print(f"Scanned {len(candidates)} recent session(s) under {claude_dir}.")
+    if args.force:
+        print("Force mode enabled: every scanned session will be replayed with stable observation IDs.")
     for candidate in candidates:
-        print(format_candidate(candidate))
+        print(format_candidate(candidate, force=args.force))
 
-    pending = [candidate for candidate in candidates if candidate.needs_replay]
+    pending = candidates if args.force else [c for c in candidates if c.needs_replay]
     if args.dry_run:
         print("")
         print(f"Dry run complete. {len(pending)} session(s) need replay.")
@@ -92,7 +100,6 @@ def main() -> int:
     failures = 0
     replayed = 0
     still_missing = 0
-    state_path = claude_dir / "state" / "langfuse_state.json"
 
     for candidate in pending:
         print("")
@@ -105,6 +112,7 @@ def main() -> int:
                 session_id=candidate.session_id,
                 transcript_path=candidate.transcript_path,
                 claude_dir=claude_dir,
+                force=args.force,
             )
         except Exception as exc:
             failures += 1

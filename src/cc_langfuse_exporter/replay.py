@@ -114,6 +114,7 @@ def replay_session(
     session_id: Optional[str] = None,
     transcript_path: Optional[Path] = None,
     claude_dir: Optional[Path] = None,
+    force: bool = False,
 ) -> int:
     if not session_id and transcript_path is None:
         raise ValueError("provide session_id or transcript_path")
@@ -143,6 +144,7 @@ def replay_session(
         {
             "session_id": resolved_session_id,
             "transcript_path": str(resolved_transcript_path),
+            "force": force,
         },
         ensure_ascii=False,
     )

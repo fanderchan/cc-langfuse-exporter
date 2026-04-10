@@ -19,6 +19,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Replay a Claude transcript into Langfuse.")
     parser.add_argument("--session-id")
     parser.add_argument("--transcript-path")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Replay all turns for the session even if local state says they were already uploaded.",
+    )
     args = parser.parse_args()
 
     if not args.session_id and not args.transcript_path:
@@ -31,6 +36,7 @@ def main() -> int:
     return replay_session(
         session_id=args.session_id,
         transcript_path=Path(args.transcript_path) if args.transcript_path else None,
+        force=args.force,
     )
 
 
